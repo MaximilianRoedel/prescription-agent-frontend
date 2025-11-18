@@ -1,0 +1,199 @@
+openapi: 3.0.3
+info:
+  title: Vantis Orchestrator - Task API
+  description: |-
+    Task API for ingesting patient task requests
+    from the Vantis Online Form or Voicebot.
+  version: 1.0.0
+  contact:
+    name: Vantis API Team TODO
+    email: TODO@vantis.de
+servers:
+  - url: https://api.vra.vantis-praxis.de/v1
+    description: The VRA vantis API URL in v1.
+  - url: https://demo.vantis-praxis.de/v1
+    description: The demo API URL in v1.
+tags:
+  - name: Prescription Requests
+    description: Endpoints for managing follow-up prescription requests.
+
+paths:
+  /practices/{practice_id}/task/prescription-requests:
+    post:
+      tags:
+        - Prescription Requests
+      summary: Submit Prescription Request
+      description: |-
+        Submits a new follow-up prescription request for a specific practice.
+        All fields are mandatory unless otherwise specified.
+      operationId: submitPrescriptionRequest
+      parameters:
+        - name: practice_id
+          in: path
+          required: true
+          description: The three digit business practice ID.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 3
+          example: 'VMD'
+      requestBody:
+        description: Payload containing all patient data, medications, and required consents.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrescriptionRequestPayload'
+      responses:
+        '200':
+          description: |-
+            Request successfully received and accepted for processing.
+            The `request_id` is returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionSuccessResponse'
+        '400':
+          description: |-
+            Bad Request. Validation failed due to missing fields,
+            invalid formats (e.g., email, date), or required flags not set to 'true'.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal Server Error. An unexpected error occurred on the orchestrator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    # --- Request Payloads ---
+    PrescriptionRequestPayload:
+      type: object
+      properties:
+        patient:
+          $ref: '#/components/schemas/PatientData'
+        medications:
+          type: array
+          description: 'List of requested medication names (free text).'
+          items:
+            type: string
+            minLength: 1
+            maxLength: 140
+            description: 'Free-text name of the medication.'
+            example: 'Metformin 1000mg 100 Stk.'
+          minItems: 1
+        consent:
+          $ref: '#/components/schemas/ConsentFlags'
+        medication_flags:
+          $ref: '#/components/schemas/MedicationFlags'
+      required:
+        - patient
+        - medications
+        - consent
+        - medication_flags
+
+    PatientData:
+      type: object
+      description: 'Patient personal data.'
+      properties:
+        last_name:
+          type: string
+          description: 'Last name'
+          example: 'Mustermann'
+        first_name:
+          type: string
+          description: 'First name'
+          example: 'Erika'
+        date_of_birth:
+          type: string
+          format: date
+          description: 'Date of birth (ISO 8601 Format: YYYY-MM-DD). UI collects as DD.MM.YYYY.'
+          example: '1975-05-15'
+        email:
+          type: string
+          format: email
+          description: 'Valid email address for notifications.'
+          example: 'erika.mustermann@example.com'
+        phone:
+          type: string
+          pattern: '^[\+0]\d{1,14}$'
+          description: 'Phone number for potential queries.'
+          example: '01701234567'
+      required:
+        - last_name
+        - first_name
+        - date_of_birth
+        - email
+        - phone
+
+    ConsentFlags:
+      type: object
+      description: 'Legal and data privacy consents.'
+      properties:
+        data_privacy_given:
+          type: boolean
+          description: |-
+            Confirms explicit consent to the data privacy policy.
+            This MUST be 'true' for the request to be valid, providing a legal
+            and auditable basis (GDPR) for processing PII.
+            The API must validate this server-side.
+          enum: [ true ]
+      required:
+        - data_privacy_given
+
+    MedicationFlags:
+      type: object
+      description: 'Confirmations regarding the medication request.'
+      properties:
+        same_dosage:
+          type: boolean
+          description: |-
+            Confirms "Dosage/package size same as last time".
+            This MUST be 'true' to enforce the business rule that
+            only simple repeats are processed online.
+            The API must validate this server-side.
+          enum: [ true ]
+        no_new_symptoms:
+          type: boolean
+          description: |-
+            Confirms "No new symptoms or complaints".
+            This MUST be 'true' to enforce the business rule.
+            If false, the patient must be directed to book an appointment.
+            The API must validate this server-side.
+          enum: [ true ]
+      required:
+        - same_dosage
+        - no_new_symptoms
+
+    # --- Response Payloads ---
+    PrescriptionSuccessResponse:
+      type: object
+      properties:
+        request_id:
+          type: string
+          format: uuid
+          description: 'Unique ID for the successfully ingested request.'
+          example: 'a1b2c3d4-e5f6-7890-a1b2-c3d4e5f67890'
+      required:
+        - request_id
+
+    ErrorResponse:
+      type: object
+      properties:
+        status_code:
+          type: string
+          description: The HTTP error status code.
+          example: '400'
+        message:
+          type: string
+          description: 'A human-readable error message.'
+          example: 'One or more fields are invalid.'
+        trace_id:
+          type: string
+          description: 'A application specific trace ID useful for debugging.'
+      required:
+        - status_code
