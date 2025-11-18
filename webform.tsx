@@ -2,21 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from "react"
 
 /**
  * Vantis Online Form for Prescription Requests (Folgerezept) – v1.4
+ * CHANGELOG v1.5:
+ * - Upgraded Frontend: Date-Picker ausgebaut, Input verhalten gefixed, Endpoint dynamisch auf practiceID umgestellt, Datums-Display auf Seite 3 in MMMM-Format
+
  * CHANGELOG v1.4:
  * - Upgraded Frontend: Telefon mit Beispielangabe, Normalisierung um Leerzeichen/Klammern/Schrägstriche vor API Call, added DatePicker, show Practice-Display name
 
- * Vantis Online Form for Prescription Requests (Folgerezept) – v1.3
  * CHANGELOG v1.3:
  * - Upgraded API to task-api-v3.yaml
  * - Example Website Link: https://pink-building-639856.framer.app/wail-playground/prescription-submission?practice_id=VMD&practice_display=Mariendorf
 
- * Vantis Online Form for Prescription Requests (Folgerezept) – v1.2
  * CHANGELOG v1.2:
  * - Neuer URL-Parameter `practice-display` (optional), wird NICHT übermittelt.
  * - Anzeigename erscheint im Header und im Review ("Praxis"); Praxis-ID bleibt separat sichtbar.
 
- * Vantis Online Form for Prescription Requests (Folgerezept) – v1.1
- * Mobile-first mock-up with custom CSS styles
  * CHANGELOG v1.1:
  * - Removed former Step 3 (Info). Info text moved to confirmation screen.
  * - Review step now contains only two actions: Bearbeiten (back) and Jetzt senden (submit).
@@ -771,6 +770,98 @@ function convertISOToGermanDate(isoDate: string): string | null {
     return `${day}.${month}.${year}`
 }
 
+function formatGermanDateLong(germanDate: string): string | null {
+    // Convert DD.MM.YYYY to "DD. MMMM YYYY" (German month name)
+    const date = parseGermanDate(germanDate)
+    if (!date) return null
+    const day = String(date.getDate()).padStart(2, "0")
+    const month = new Intl.DateTimeFormat("de-DE", { month: "long" }).format(date)
+    const year = date.getFullYear()
+    return `${day}. ${month} ${year}`
+}
+
+function formatDobInput(raw: string): string {
+    // Keep only digits and limit to 8 (DDMMYYYY), then insert dots
+    const digits = raw.replace(/\D/g, "").slice(0, 8)
+    if (digits.length > 4) {
+        return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`
+    }
+    if (digits.length > 2) {
+        return `${digits.slice(0, 2)}.${digits.slice(2)}`
+    }
+    return digits
+}
+
+function formatDobWithCaret(raw: string, caretPos: number, prev: string = "") {
+    // Improved formatter that follows these rules:
+    // 1) typing two digits -> immediately show `DD.` and place caret after dot
+    // 2) typing a dot where one already exists is ignored
+    // 3) typing `1.` -> becomes `01.` and caret after dot
+    const onlyDigits = (s: string) => s.replace(/\D/g, "").slice(0, 8)
+    const digits = onlyDigits(raw)
+    const prevDigits = onlyDigits(prev)
+
+    const before = raw.slice(0, caretPos)
+    const digitsBefore = (before.match(/\d/g) || []).length
+
+    // Detect if user explicitly inserted a dot (separator count increased)
+    const sepCount = (s: string) => (s.match(/\./g) || []).length
+    const insertedSep = sepCount(raw) > sepCount(prev)
+
+    // Build formatted
+    const d1 = digits.slice(0, 2)
+    const d2 = digits.slice(2, 4)
+    const d3 = digits.slice(4, 8)
+
+    let formatted = ""
+    if (digits.length === 0) {
+        formatted = ""
+    } else if (digits.length <= 2) {
+        // If user typed a separator after 1 digit, pad to two digits.
+        if (insertedSep && digits.length === 1) {
+            formatted = `${d1.padStart(2, "0")}.`
+        } else {
+            formatted = d1
+            if (digits.length === 2) formatted += '.'
+        }
+    } else if (digits.length <= 4) {
+        formatted = `${d1.padStart(2, "0")}.${d2}`
+        if (digits.length === 4) formatted += '.'
+        // If the user inserted a separator after a single-digit month (e.g. raw `01.7.`),
+        // produce `01.07.` and place caret after the dot.
+        if (insertedSep && digits.length === 3) {
+            formatted = `${d1.padStart(2, "0")}.${d2.padStart(2, "0")}.`
+            return { value: formatted, caret: formatted.length }
+        }
+    } else {
+        formatted = `${d1.padStart(2, "0")}.${d2.padStart(2, "0")}.${d3}`
+    }
+
+    // If user tried to insert an extra dot where formatted already has one, ignore
+    if (insertedSep) {
+        // If raw has consecutive dots or raw length increased but digits unchanged,
+        // and formatted equals prev, keep prev to avoid duplicate separators.
+        if (formatted === prev) {
+            return { value: prev, caret: caretPos }
+        }
+    }
+
+    // Compute caret: place after the digit count plus dots before that position
+    let newCaret = digitsBefore
+    if (digitsBefore >= 2) newCaret += 1 // dot after day
+    if (digitsBefore >= 4) newCaret += 1 // dot after month
+
+    // Special: if user inserted a separator after <=2 digits (e.g. typed `1.`),
+    // move caret after the dot (position 3)
+    if (insertedSep && digitsBefore <= 2) newCaret = Math.min(3, formatted.length)
+
+    // Ensure caret inside bounds
+    if (newCaret > formatted.length) newCaret = formatted.length
+    if (newCaret < 0) newCaret = 0
+
+    return { value: formatted, caret: newCaret }
+}
+
 // ---- Types ----------------------------------------------------------------
 
 type Medication = { id: string; name: string }
@@ -1001,12 +1092,12 @@ export default function VantisFolgerezeptMock() {
                 },
             }
 
-            // Replace with real endpoint once ready
-            const ENDPOINT = "https://demo.vantis-praxis.de/v1"
+            // Build endpoint from practiceId subdomain (e.g. https://demo.vantis-praxis.de/v1)
             const practiceId = state.practiceId.trim()
             if (!practiceId) {
                 throw new Error("Missing practice_id")
             }
+            const ENDPOINT = `https://${practiceId}.vantis-praxis.de/v1`
             const PATH =
                 "/practices/" +
                 encodeURIComponent(practiceId) +
@@ -1262,6 +1353,15 @@ function Step1({
     onMarkTouched: (field: string) => void
 }) {
     const showError = (field: string) => touched[field] || attemptedSubmit
+    const dobRef = React.useRef<HTMLInputElement | null>(null)
+
+    const step1ValidLocal =
+        !errors.firstName &&
+        !errors.lastName &&
+        !errors.dob &&
+        !errors.email &&
+        !errors.phone &&
+        !errors.consent
 
 
     return (
@@ -1332,29 +1432,77 @@ function Step1({
                 error={errors.dob}
                 showError={showError("dob")}
             >
-                <input
-                    id="dob"
-                    type="date"
-                    lang="de-DE"
-                    aria-invalid={!!errors.dob && showError("dob")}
-                    aria-describedby={
-                        errors.dob && showError("dob")
-                            ? "dob-err"
-                            : undefined
-                    }
-                    className={`input ${
-                        errors.dob && showError("dob") ? "input-error" : ""
-                    }`}
-                    defaultValue={convertGermanDateToISO(state.dob.trim()) || ""}
-                    onChange={(e) => {
-                        const german = convertISOToGermanDate(e.target.value)
-                        if (german) {
-                            setState((s) => ({ ...s, dob: german }))
-                            onMarkTouched("dob")
+                    <input
+                        id="dob"
+                        ref={dobRef}
+                        type="text"
+                        lang="de-DE"
+                        placeholder="TT.MM.JJJJ"
+                        aria-invalid={!!errors.dob && showError("dob")}
+                        aria-describedby={
+                            errors.dob && showError("dob") ? "dob-err" : undefined
                         }
-                    }}
-                    onBlur={() => onMarkTouched("dob")}
-                />
+                        className={`input ${
+                            errors.dob && showError("dob") ? "input-error" : ""
+                        }`}
+                        value={state.dob}
+                        onChange={(e) => {
+                            const input = e.target as HTMLInputElement
+                            const sel = input.selectionStart || 0
+                            const prev = state.dob || ""
+                            const { value, caret } = formatDobWithCaret(input.value, sel, prev)
+                            setState((s) => ({ ...s, dob: value }))
+                            onMarkTouched("dob")
+                            // Restore caret after state update
+                            requestAnimationFrame(() => {
+                                const node = dobRef.current
+                                if (node) node.setSelectionRange(caret, caret)
+                            })
+                        }}
+                        onKeyDown={(e) => {
+                            // Allow Backspace to remove a dot when caret is immediately after it.
+                            if (e.key === "Backspace") {
+                                const node = dobRef.current
+                                if (!node) return
+                                const sel = node.selectionStart || 0
+                                const val = state.dob || ""
+                                // If caret is after a dot, remove that dot (allow deletion)
+                                if (sel > 0 && val[sel - 1] === ".") {
+                                    e.preventDefault()
+                                    const newVal = val.slice(0, sel - 1) + val.slice(sel)
+                                    setState((s) => ({ ...s, dob: newVal }))
+                                    requestAnimationFrame(() => {
+                                        const n = dobRef.current
+                                        if (n) {
+                                            const pos = Math.max(0, sel - 1)
+                                            n.setSelectionRange(pos, pos)
+                                        }
+                                    })
+                                }
+                            }
+                        }}
+                        onBlur={() => {
+                            const raw = dobRef.current ? dobRef.current.value : state.dob
+                            const segments = (raw || "").split(/\D+/).filter(Boolean)
+                            if (segments.length >= 3) {
+                                const day = segments[0].padStart(2, "0").slice(0, 2)
+                                const month = segments[1].padStart(2, "0").slice(0, 2)
+                                const year = segments[2].slice(0, 4)
+                                setState((s) => ({ ...s, dob: `${day}.${month}.${year}` }))
+                            } else {
+                                const digits = (raw || "").replace(/\D/g, "")
+                                if (digits.length === 8) {
+                                    const formatted = `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`
+                                    setState((s) => ({ ...s, dob: formatted }))
+                                } else if (segments.length === 2) {
+                                    const day = segments[0].padStart(2, "0").slice(0, 2)
+                                    const month = segments[1].padStart(2, "0").slice(0, 2)
+                                    setState((s) => ({ ...s, dob: `${day}.${month}` }))
+                                }
+                            }
+                            onMarkTouched("dob")
+                        }}
+                    />
             </Field>
 
             <Field
@@ -1465,7 +1613,7 @@ function Step1({
             <div>
                 <button
                     onClick={onNext}
-                    // disabled={!step1Valid}
+                    disabled={!step1ValidLocal}
                     className="button button-primary"
                 >
                     Weiter
@@ -1724,7 +1872,10 @@ function ReviewStep({
                 >
                     <SummaryRow label="Vorname" value={state.firstName} />
                     <SummaryRow label="Nachname" value={state.lastName} />
-                    <SummaryRow label="Geburtsdatum" value={state.dob} />
+                    <SummaryRow
+                        label="Geburtsdatum"
+                        value={formatGermanDateLong(state.dob) || state.dob || "—"}
+                    />
                     <SummaryRow label="E Mail" value={state.email} />
                     <SummaryRow label="(Mobil-)Telefon" value={normalizePhone(state.phone)} />
                     <SummaryRow
