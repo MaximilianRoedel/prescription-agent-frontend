@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
 
 /**
- * Vantis Online Form for Prescription Requests (Folgerezept) – v1.4
+ * Vantis Online Form for Prescription Requests (Folgerezept)
  * CHANGELOG v1.5:
- * - Upgraded Frontend: Date-Picker ausgebaut, Input verhalten gefixed, Endpoint dynamisch auf practiceID umgestellt, Datums-Display auf Seite 3 in MMMM-Format
+ * - Upgraded Frontend: Date-Picker ausgebaut, Input verhalten gefixed, Endpoint dynamisch auf practiceID umgestellt, Datums-Display auf Seite 3 in MMMM-Format. Improved error handling.
 
  * CHANGELOG v1.4:
  * - Upgraded Frontend: Telefon mit Beispielangabe, Normalisierung um Leerzeichen/Klammern/Schrägstriche vor API Call, added DatePicker, show Practice-Display name
@@ -1103,13 +1103,23 @@ export default function VantisFolgerezeptMock() {
                 encodeURIComponent(practiceId) +
                 "/task/prescription-requests"
             const FULL_URL = `${ENDPOINT}${PATH}`
-            const res = await fetch(FULL_URL, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify(payload),
-            })
+            let res: Response
+            try {
+                res = await fetch(FULL_URL, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify(payload),
+                })
+            } catch (fetchErr: any) {
+                // Network error, DNS error, or endpoint does not exist
+                setApiError(
+                    "Die Praxis konnte nicht gefunden werden. Bitte überprüfen Sie die Praxis-ID oder versuchen Sie es später erneut."
+                )
+                setSubmitting(false)
+                return
+            }
 
             if (!res.ok) throw new Error("non-2xx")
             // Try to get response as text first, then parse
@@ -1370,7 +1380,7 @@ function Step1({
                 <h1 className="section-title">Ihre Angaben</h1>
                 <p className="section-subtitle">
                     Folgerezepte sind nur für Bestandspatientinnen und
-                    -patienten. Alle Felder sind Pflicht.
+                    -patienten online möglich. Alle Felder sind Pflicht.
                 </p>
             </div>
 
@@ -1894,7 +1904,7 @@ function ReviewStep({
                     />
                     <SummaryRow
                         label="Praxis"
-                        value={state.practiceDisplay || state.practiceId || "—"}
+                        value={state.practiceDisplay || "—"}
                     />
                 </div>
             </SummaryCard>
@@ -2059,7 +2069,11 @@ function ConfirmationStep({ apiResponse }: { apiResponse: any }) {
                 </div>
                 <h2 className="section-title">Ihre Anfrage wurde erfasst</h2>
                 <p className="section-subtitle">
-                    Vielen Dank für Ihre Anfrage! Sie erhalten zeitnah eine Bestätigung per E-Mail und können das Rezept in zwei Arbeitstagen in der Praxis abholen. Bringen Sie dazu bitte Ihre Versicherungskarte mit. Einen schönen Tag.
+                    Vielen Dank für Ihre Anfrage!
+                    
+                    Wir prüfen die Anfrage am nächsten Arbeitstag. Bei Rückfragen melden wir uns per E-Mail oder Telefon. Genehmigte Rezepte können in der Regel am nächsten Arbeitstag ab 12:00 Uhr abgeholt werden. Bitte bringen Sie Ihre Versicherungskarte mit. Nähere Informationen finden Sie in der Bestätigungs-E-Mail.
+                    
+                    Sie können dieses Fenster nun schließen. Wir wünschen einen schönen Tag.
                 </p>
             </div>
             
