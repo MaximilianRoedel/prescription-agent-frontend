@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react"
 
 /**
  * Vantis Online Form for Prescription Requests (Folgerezept)
+ * CHANGELOG v1.6:
+ * - Upgraded Frontend: Datenschutz-Link aktualisiert, Vantis Design, Progressbar vereinfacht, mobile-Optimierung, kleinere Fehler
+
  * CHANGELOG v1.5:
  * - Upgraded Frontend: Date-Picker ausgebaut, Input verhalten gefixed, Endpoint dynamisch auf practiceID umgestellt, Datums-Display auf Seite 3 in MMMM-Format. Improved error handling.
 
@@ -25,6 +28,20 @@ import React, { useEffect, useMemo, useRef, useState } from "react"
 // ---- Styles ---------------------------------------------------------------
 
 const styles = `
+  @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap");
+
+  :root {
+    --vantis-ink: #0d1e3a;
+    --vantis-ink-soft: #4b576b;
+    --vantis-border: #d8dee9;
+    --vantis-bg: #f3f6fb;
+    --vantis-card: #ffffff;
+    --vantis-dark-blue: #0a3454; 
+    --vantis-medium-blue:rgb(84, 110, 180);
+    --vantis-grey: #c6ceda;
+    --vantis-danger: #dc2626;
+  }
+
   * {
     box-sizing: border-box;
     margin: 0;
@@ -32,32 +49,42 @@ const styles = `
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+    font-family: "Manrope", -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    background: var(--vantis-bg);
+    color: var(--vantis-ink);
   }
 
   .app-container {
     min-height: 100vh;
-    background: linear-gradient(to bottom right, #f9fafb, #ffffff, #f9fafb);
-    color: #111827;
+    background: var(--vantis-bg);
+    color: var(--vantis-ink);
+  }
+
+  .layout {
+    width: 100%;
+    max-width: 28rem;
+    margin: 0 auto;
+    padding: 0 1rem;
   }
 
   .header {
     position: sticky;
     top: 0;
     z-index: 10;
+    background: transparent;
+  }
+
+  .header-content {
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(229, 231, 235, 0.8);
     box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  }
-
-  .header-content {
-    max-width: 28rem;
-    margin: 0 auto;
+    width: 100%;
     padding: 1rem;
+    border-radius: 0 0 0.5rem 0.5rem;
   }
 
   .header-top {
@@ -70,12 +97,12 @@ const styles = `
   .header-title {
     font-size: 1.125rem;
     font-weight: 600;
-    color: #111827;
+    color: var(--vantis-ink);
   }
 
   .practice-id {
     font-size: 0.75rem;
-    color: #4b5563;
+    color: var(--vantis-ink-soft);
     background: #f3f4f6;
     padding: 0.25rem 0.5rem;
     border-radius: 0.375rem;
@@ -92,9 +119,7 @@ const styles = `
   }
 
   .main {
-    max-width: 28rem;
-    margin: 0 auto;
-    padding: 1.5rem 1rem 6rem;
+    padding: 1.5rem 0 8rem;
   }
 
   .footer {
@@ -118,90 +143,33 @@ const styles = `
     color: #4b5563;
   }
 
+  @supports (padding: env(safe-area-inset-bottom)) {
+    .main {
+      padding-bottom: calc(8rem + env(safe-area-inset-bottom));
+    }
+
+    .footer-content {
+      padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    }
+  }
+
   .progress-container {
     padding: 0;
   }
 
   .progress-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .progress-item {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex: 1;
-  }
-
-  .progress-item-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
-    flex: 1;
-  }
-
-  .progress-circle {
-    height: 2rem;
-    width: 2rem;
-    min-width: 2rem;
+    width: 100%;
+    height: 0.5rem;
+    background: #e5e7eb;
     border-radius: 9999px;
-    display: grid;
-    place-items: center;
-    font-size: 0.875rem;
-    font-weight: 600;
-    transition: all 0.2s ease;
+    overflow: hidden;
   }
 
-  .progress-circle-done {
-    background: #0d9488;
-    color: white;
-    box-shadow: 0 4px 6px -1px rgba(20, 184, 166, 0.2);
-  }
-
-  .progress-circle-active {
-    background: #111827;
-    color: white;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-    transform: scale(1.1);
-  }
-
-  .progress-circle-inactive {
-    background: #e5e7eb;
-    color: #6b7280;
-  }
-
-  .progress-label {
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
-
-  .progress-label-active {
-    color: #111827;
-  }
-
-  .progress-label-done {
-    color: #0d9488;
-  }
-
-  .progress-label-inactive {
-    color: #9ca3af;
-  }
-
-  .progress-connector {
-    height: 2px;
-    flex: 1;
-    transition: all 0.3s ease;
-  }
-
-  .progress-connector-done {
-    background: #0d9488;
-  }
-
-  .progress-connector-inactive {
-    background: #e5e7eb;
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--vantis-dark-blue);
+    border-radius: 9999px;
+    transition: width 0.3s ease;
   }
 
   .section {
@@ -216,12 +184,12 @@ const styles = `
     font-size: 1.5rem;
     font-weight: 700;
     margin-bottom: 0.5rem;
-    color: #111827;
+    color: var(--vantis-ink);
   }
 
   .section-subtitle {
     font-size: 0.875rem;
-    color: #4b5563;
+    color: var(--vantis-ink-soft);
     line-height: 1.5;
   }
 
@@ -238,13 +206,13 @@ const styles = `
     font-size: 0.875rem;
     font-weight: 600;
     margin-bottom: 0.5rem;
-    color: #374151;
+    color: var(--vantis-ink);
   }
 
   .input {
     width: 100%;
     border-radius: 0.5rem;
-    border: 2px solid #d1d5db;
+    border: 2px solid var(--vantis-border);
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
     background: white;
@@ -253,12 +221,12 @@ const styles = `
 
   .input:focus {
     outline: none;
-    border-color: #111827;
-    box-shadow: 0 0 0 2px rgba(17, 24, 39, 0.1);
+    border-color: var(--vantis-ink);
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
   }
 
   .input:hover:not(:focus) {
-    border-color: #9ca3af;
+    border-color: #c7d2fe;
   }
 
   .input-error {
@@ -274,7 +242,7 @@ const styles = `
   .error-message {
     margin-top: 0.5rem;
     font-size: 0.875rem;
-    color: #dc2626;
+    color: var(--vantis-danger);
     display: flex;
     align-items: flex-start;
     gap: 0.375rem;
@@ -297,13 +265,13 @@ const styles = `
     gap: 0.75rem;
     padding: 1rem;
     border-radius: 0.5rem;
-    border: 2px solid #e5e7eb;
-    background: rgba(249, 250, 251, 0.5);
+    border: 2px solid var(--vantis-border);
+    background: var(--vantis-card);
     transition: all 0.2s ease;
   }
 
   .checkbox-wrapper:hover {
-    border-color: #d1d5db;
+    border-color: #cbd5f5;
   }
 
   .checkbox {
@@ -311,7 +279,7 @@ const styles = `
     height: 1.25rem;
     width: 1.25rem;
     border-radius: 0.25rem;
-    border: 2px solid #d1d5db;
+    border: 2px solid var(--vantis-border);
     cursor: pointer;
   }
 
@@ -322,7 +290,7 @@ const styles = `
 
   .checkbox-label {
     font-size: 0.875rem;
-    color: #374151;
+    color: var(--vantis-ink);
     line-height: 1.5;
     cursor: pointer;
     flex: 1;
@@ -330,12 +298,12 @@ const styles = `
 
   .checkbox-link {
     text-decoration: underline;
-    color: #111827;
+    color: var(--vantis-dark-blue);
     font-weight: 500;
   }
 
   .checkbox-link:hover {
-    color: #374151;
+    color: var(--vantis-medium-blue);
   }
 
   .button {
@@ -353,14 +321,14 @@ const styles = `
   }
 
   .button-primary {
-    background: #111827;
+    background: var(--vantis-dark-blue);
     color: white;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    box-shadow: none;
     width: 100%;
   }
 
   .button-primary:hover:not(:disabled) {
-    background: #1f2937;
+    background: #082d45;
   }
 
   .button-primary:active:not(:disabled) {
@@ -368,12 +336,14 @@ const styles = `
   }
 
   .button-primary:disabled {
-    opacity: 0.5;
+    opacity: 1;
+    background: var(--vantis-grey);
+    color: white;
     cursor: not-allowed;
   }
 
   .button-primary:disabled:hover {
-    background: #111827;
+    background: var(--vantis-grey);
   }
 
   .button-primary:disabled:active {
@@ -381,15 +351,15 @@ const styles = `
   }
 
   .button-secondary {
-    background: white;
-    color: #374151;
-    border: 2px solid #d1d5db;
+    background: transparent;
+    color: var(--vantis-dark-blue);
+    border: 2px solid var(--vantis-border);
     font-weight: 600;
   }
 
   .button-secondary:hover {
-    background: #f9fafb;
-    border-color: #9ca3af;
+    border-color: var(--vantis-medium-blue);
+    color: var(--vantis-medium-blue);
   }
 
   .button-secondary:active {
@@ -397,16 +367,14 @@ const styles = `
   }
 
   .button-outline {
-    background: white;
-    color: #374151;
-    border: 2px solid #d1d5db;
-    border-style: dashed;
+    background: #e8eef6;
+    color: var(--vantis-dark-blue);
+    border: 2px dashed var(--vantis-medium-blue);
     font-weight: 500;
   }
 
   .button-outline:hover {
-    background: #f9fafb;
-    border-color: #9ca3af;
+    background: #dae2ef;
   }
 
   .button-outline:active {
@@ -434,14 +402,14 @@ const styles = `
   .medication-item {
     padding: 1rem;
     border-radius: 0.5rem;
-    border: 2px solid #e5e7eb;
-    background: rgba(249, 250, 251, 0.5);
+    border: 2px solid var(--vantis-border);
+    background: var(--vantis-card);
     margin-bottom: 1rem;
     transition: all 0.2s ease;
   }
 
   .medication-item:hover {
-    border-color: #d1d5db;
+    border-color: #cbd5f5;
   }
 
   .medication-input-group {
@@ -475,9 +443,9 @@ const styles = `
   }
 
   .alert-error {
-    border: 2px solid #fca5a5;
-    background: #fef2f2;
-    color: #991b1b;
+    border: 2px solid #fecaca;
+    background: #fff5f5;
+    color: #b91c1c;
   }
 
   .alert-warning {
@@ -496,29 +464,24 @@ const styles = `
   .summary-card {
     margin-bottom: 1.25rem;
     border-radius: 0.75rem;
-    border: 2px solid #e5e7eb;
-    background: white;
+    border: 1px solid var(--vantis-border);
+    background: var(--vantis-card);
     padding: 1.25rem;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-    transition: box-shadow 0.2s ease;
-  }
-
-  .summary-card:hover {
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    box-shadow: none;
   }
 
   .summary-card-title {
     margin-bottom: 1rem;
     font-size: 1rem;
     font-weight: 700;
-    color: #111827;
-    border-bottom: 1px solid #e5e7eb;
+    color: var(--vantis-ink);
+    border-bottom: 1px solid var(--vantis-border);
     padding-bottom: 0.5rem;
   }
 
   .summary-card-content {
     font-size: 0.875rem;
-    color: #1f2937;
+    color: var(--vantis-ink);
   }
 
   .summary-row {
@@ -534,13 +497,13 @@ const styles = `
   }
 
   .summary-row-label {
-    color: #4b5563;
+    color: var(--vantis-ink-soft);
     font-weight: 500;
   }
 
   .summary-row-value {
     font-weight: 600;
-    color: #111827;
+    color: var(--vantis-ink);
     text-align: right;
     flex: 1;
   }
@@ -561,24 +524,23 @@ const styles = `
   }
 
   .summary-list-number {
-    color: #0d9488;
+    color: var(--vantis-dark-blue);
     font-weight: 600;
     margin-top: 0.125rem;
   }
 
   .summary-list-text {
-    color: #1f2937;
+    color: var(--vantis-ink);
   }
 
   .summary-confirmations {
     margin-top: 1rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid #e5e7eb;
-    font-size: 0.75rem;
-    color: #4b5563;
-    background: rgba(249, 250, 251, 0.5);
-    padding: 0.5rem;
-    border-radius: 0.25rem;
+    padding: 0.75rem;
+    border: 1px solid #d7e3f1;
+    font-size: 0.8rem;
+    color: var(--vantis-ink);
+    background: #f4f7fc;
+    border-radius: 0.5rem;
   }
 
   .summary-confirmations-title {
@@ -590,7 +552,7 @@ const styles = `
     margin: 0 auto 1rem;
     width: 4rem;
     height: 4rem;
-    background: #ccfbf1;
+    background: #e0e9f4;
     border-radius: 9999px;
     display: flex;
     align-items: center;
@@ -600,22 +562,22 @@ const styles = `
   .confirmation-icon svg {
     width: 2.5rem;
     height: 2.5rem;
-    color: #0d9488;
+    color: var(--vantis-dark-blue);
   }
 
   .confirmation-card {
     border-radius: 0.75rem;
-    border: 2px solid #5eead4;
-    background: linear-gradient(to bottom right, #f0fdfa, #ffffff);
+    border: 1px solid #d7e3f1;
+    background: var(--vantis-card);
     padding: 1.5rem;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    box-shadow: none;
     margin-bottom: 1.5rem;
   }
 
   .confirmation-id-label {
     font-size: 0.875rem;
     font-weight: 600;
-    color: #374151;
+    color: var(--vantis-ink);
     margin-bottom: 0.75rem;
   }
 
@@ -623,17 +585,17 @@ const styles = `
     font-size: 1.5rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-weight: 700;
-    color: #0f766e;
+    color: var(--vantis-dark-blue);
     background: white;
     padding: 0.75rem 1rem;
     border-radius: 0.5rem;
-    border: 1px solid #5eead4;
+    border: 1px solid #d7e3f1;
     margin-bottom: 1rem;
   }
 
   .confirmation-info {
     font-size: 0.875rem;
-    color: #374151;
+    color: var(--vantis-ink);
   }
 
   .confirmation-info > * + * {
@@ -651,15 +613,15 @@ const styles = `
     height: 1.25rem;
     margin-top: 0.125rem;
     flex-shrink: 0;
-    color: #0d9488;
+    color: var(--vantis-dark-blue);
   }
 
   .confirmation-footer {
     margin-top: 1rem;
     padding-top: 0.75rem;
-    border-top: 1px solid #5eead4;
+    border-top: 1px solid #d7e3f1;
     font-size: 0.75rem;
-    color: #6b7280;
+    color: var(--vantis-ink-soft);
   }
 
   .spinner {
@@ -676,12 +638,12 @@ const styles = `
   }
 
   .text-success {
-    color: #0d9488;
+    color: var(--vantis-medium-blue);
     font-weight: 600;
   }
 
   .text-danger {
-    color: #dc2626;
+    color: var(--vantis-danger);
   }
 
   .text-mono {
@@ -1007,6 +969,12 @@ export default function VantisFolgerezeptMock() {
         return !errors.medications && !errors.medConfirm
     }, [errors])
 
+    const scrollToTop = () => {
+        if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "smooth" })
+        }
+    }
+
     // --- Navigation helpers ---------------------------------------------------
     function next() {
         if (step === 1) {
@@ -1041,6 +1009,7 @@ export default function VantisFolgerezeptMock() {
             setAttemptedSubmit(false)
         }
         setStep((s) => Math.min(4, (s + 1) as any))
+        scrollToTop()
         setAttemptedSubmit(false)
     }
     function back() {
@@ -1061,6 +1030,7 @@ export default function VantisFolgerezeptMock() {
                 const mockResponse = { request_id: `REQ-${Date.now()}` }
                 setApiResponse(mockResponse)
                 setStep(4)
+                scrollToTop()
                 localStorage.removeItem(DRAFT_KEY)
                 return
             }
@@ -1135,6 +1105,7 @@ export default function VantisFolgerezeptMock() {
             }
             setApiResponse(data)
             setStep(4)
+            scrollToTop()
             // Clear draft on success
             localStorage.removeItem(DRAFT_KEY)
         } catch (err) {
@@ -1153,75 +1124,79 @@ export default function VantisFolgerezeptMock() {
             <div className="app-container">
                 {/* Site frame placeholder: header/footer would be inherited on vantis-praxis.de */}
                 <header className="header">
-                    <div className="header-content">
-                        <div className="header-top">
-                            <div className="header-title">
-                                Folgerezept anfragen
+                    <div className="layout">
+                        <div className="header-content">
+                            <div className="header-top">
+                                <div className="header-title">
+                                    Folgerezept anfragen
+                                </div>
                             </div>
+                            <Progress step={step} />
                         </div>
-                        <Progress step={step} />
                     </div>
                 </header>
 
                 <main className="main">
-                    {step === 1 && (
-                        <Step1
-                            state={state}
-                            setState={setState}
-                            errors={errors}
-                            touched={touched}
-                            attemptedSubmit={attemptedSubmit}
-                            onNext={next}
-                            onMarkTouched={markTouched}
-                        />
-                    )}
+                    <div className="layout">
+                        {step === 1 && (
+                            <Step1
+                                state={state}
+                                setState={setState}
+                                errors={errors}
+                                touched={touched}
+                                attemptedSubmit={attemptedSubmit}
+                                onNext={next}
+                                onMarkTouched={markTouched}
+                            />
+                        )}
 
-                    {step === 2 && (
-                        <Step2
-                            state={state}
-                            setState={setState}
-                            errors={errors}
-                            touched={touched}
-                            attemptedSubmit={attemptedSubmit}
-                            onNext={next}
-                            onBack={back}
-                            onMarkTouched={markTouched}
-                        />
-                    )}
+                        {step === 2 && (
+                            <Step2
+                                state={state}
+                                setState={setState}
+                                errors={errors}
+                                touched={touched}
+                                attemptedSubmit={attemptedSubmit}
+                                onNext={next}
+                                onBack={back}
+                                onMarkTouched={markTouched}
+                            />
+                        )}
 
-                    {step === 3 && (
-                        <ReviewStep
-                            state={state}
-                            onBack={back}
-                            onSubmit={handleSubmit}
-                            submitting={submitting}
-                        />
-                    )}
+                        {step === 3 && (
+                            <ReviewStep
+                                state={state}
+                                onBack={back}
+                                onSubmit={handleSubmit}
+                                submitting={submitting}
+                            />
+                        )}
 
-                    {step === 4 && (
-                        <ConfirmationStep apiResponse={apiResponse} />
-                    )}
+                        {step === 4 && (
+                            <ConfirmationStep apiResponse={apiResponse} />
+                        )}
 
-                    {apiError && (
-                        <div
-                            role="alert"
-                            aria-live="assertive"
-                            className="alert alert-error"
-                        >
-                            <svg
-                                className="alert-icon"
-                                fill="currentColor"
-                                viewBox="0 0 20 20"
+                        {apiError && (
+                            <div
+                                role="alert"
+                                aria-live="assertive"
+                                className="alert alert-error"
                             >
-                                <path
-                                    fillRule="evenodd"
-                                    d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                                    clipRule="evenodd"
-                                />
-                            </svg>
-                            <span>{apiError}</span>
-                        </div>
-                    )}
+                                <svg
+                                    className="alert-icon"
+                                    fill="currentColor"
+                                    viewBox="0 0 20 20"
+                                >
+                                    <path
+                                        fillRule="evenodd"
+                                        d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                                        clipRule="evenodd"
+                                    />
+                                </svg>
+                                <span>{apiError}</span>
+                            </div>
+                        )}
+                    </div>
                 </main>
 
                 <footer className="footer">
@@ -1238,67 +1213,14 @@ export default function VantisFolgerezeptMock() {
 // ---- Subcomponents ---------------------------------------------------------
 
 function Progress({ step }: { step: number }) {
-    const items = ["Patient", "Medikamente", "Prüfen", "Fertig"]
+    const percent = Math.min(Math.max(step, 1), 4) * 25
     return (
         <div className="progress-container">
             <div className="progress-bar">
-                {items.map((label, i) => {
-                    const idx = i + 1
-                    const active = step === idx
-                    const done = step > idx
-                    return (
-                        <div key={label} className="progress-item">
-                            <div className="progress-item-content">
-                                <div
-                                    className={`progress-circle ${
-                                        done
-                                            ? "progress-circle-done"
-                                            : active
-                                              ? "progress-circle-active"
-                                              : "progress-circle-inactive"
-                                    }`}
-                                >
-                                    {done ? (
-                                        <svg
-                                            width="16"
-                                            height="16"
-                                            fill="currentColor"
-                                            viewBox="0 0 20 20"
-                                        >
-                                            <path
-                                                fillRule="evenodd"
-                                                d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                                                clipRule="evenodd"
-                                            />
-                                        </svg>
-                                    ) : (
-                                        idx
-                                    )}
-                                </div>
-                                <span
-                                    className={`progress-label hidden-mobile ${
-                                        active
-                                            ? "progress-label-active"
-                                            : done
-                                              ? "progress-label-done"
-                                              : "progress-label-inactive"
-                                    }`}
-                                >
-                                    {label}
-                                </span>
-                            </div>
-                            {i < items.length - 1 && (
-                                <div
-                                    className={`progress-connector ${
-                                        done
-                                            ? "progress-connector-done"
-                                            : "progress-connector-inactive"
-                                    }`}
-                                />
-                            )}
-                        </div>
-                    )
-                })}
+                <div
+                    className="progress-bar-fill"
+                    style={{ width: `${percent}%` }}
+                />
             </div>
         </div>
     )
@@ -1377,7 +1299,7 @@ function Step1({
     return (
         <section className="section">
             <div className="section-header">
-                <h1 className="section-title">Ihre Angaben</h1>
+                <h1 className="section-title">Patientenangaben</h1>
                 <p className="section-subtitle">
                     Folgerezepte sind nur für Bestandspatientinnen und
                     -patienten online möglich. Alle Felder sind Pflicht.
@@ -1447,6 +1369,7 @@ function Step1({
                         ref={dobRef}
                         type="text"
                         lang="de-DE"
+                        inputMode="numeric"
                         placeholder="TT.MM.JJJJ"
                         aria-invalid={!!errors.dob && showError("dob")}
                         aria-describedby={
@@ -1594,7 +1517,7 @@ function Step1({
                         Ich willige in die Verarbeitung meiner Angaben gemäß{" "}
                         <a
                             className="checkbox-link"
-                            href="https://www.vantis-health.com/de/datenschutz/"
+                            href="https://vantis-praxis.de/datenschutz"
                             onClick={(e) => e.preventDefault()}
                         >
                             Datenschutzhinweisen
@@ -1890,17 +1813,7 @@ function ReviewStep({
                     <SummaryRow label="(Mobil-)Telefon" value={normalizePhone(state.phone)} />
                     <SummaryRow
                         label="Datenschutzeinwilligung"
-                        value={
-                            <span
-                                className={
-                                    state.consent
-                                        ? "text-success"
-                                        : "text-danger"
-                                }
-                            >
-                                {state.consent ? "✓ erteilt" : "nicht erteilt"}
-                            </span>
-                        }
+                        value="erteilt"
                     />
                     <SummaryRow
                         label="Praxis"
@@ -2067,13 +1980,10 @@ function ConfirmationStep({ apiResponse }: { apiResponse: any }) {
                         />
                     </svg>
                 </div>
-                <h2 className="section-title">Ihre Anfrage wurde erfasst</h2>
+                <h2 className="section-title">Vielen Dank, Ihre Anfrage wurde erfasst</h2>
                 <p className="section-subtitle">
-                    Vielen Dank für Ihre Anfrage!
-                    
-                    Wir prüfen die Anfrage am nächsten Arbeitstag. Bei Rückfragen melden wir uns per E-Mail oder Telefon. Genehmigte Rezepte können in der Regel am nächsten Arbeitstag ab 12:00 Uhr abgeholt werden. Bitte bringen Sie Ihre Versicherungskarte mit. Nähere Informationen finden Sie in der Bestätigungs-E-Mail.
-                    
-                    Sie können dieses Fenster nun schließen. Wir wünschen einen schönen Tag.
+                    Wir senden Ihnen zeitnah eine Eingangsbestätigung per E-Mail mit den nächsten Schritten. Ihre Anfage wird in der Regel bis 12 Uhr am nächsten Praxisarbeitstag bearbeitet.
+                    Sie können dieses Fenster jetzt schließen.
                 </p>
             </div>
             
